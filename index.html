@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>モグラ作戦 v0 ― 見極めモグラタイピング</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud" class="hidden">
+    <div class="hud-item">⏱ <span id="timeLeft">60.0</span></div>
+    <div class="hud-item player-score">YOU(緑) <span id="score">0</span></div>
+    <div class="hud-item rival-score hidden" id="rivalScoreBox">RIVAL(赤) <span id="rivalScore">0</span></div>
+    <div class="hud-item" id="comboBox"><span id="combo">0</span> コンボ <span id="mult">×1.0</span></div>
+    <div class="hud-item">ウェーブ <span id="waveNum">1</span></div>
+    <button id="muteBtn" title="音のオン/オフ">🔊</button>
+  </header>
+  <div id="themeBar" class="hidden">お題：<b><span id="themeName"></span></b> の単語を高得点で狙え！</div>
+
+  <!-- タイトル画面 -->
+  <section id="titleScreen">
+    <h1>見極めモグラタイピング</h1>
+    <p class="subtitle">モグラ作戦 v0 ― 対戦バトル仕様</p>
+    <div class="howto">
+      <p>モグラたちが5つの穴から次々に出てくるよ！</p>
+      <p>・<b>モグラは全5体！</b> タイピングで素早く叩いて倒そう。</p>
+      <p>・<b>対戦モード</b>では、反対側から<b>でかい掛矢を持ったライバル</b>が狙ってくる！</p>
+      <p>・<b>あなたの打鍵は「緑色」</b>、<b>相手の打鍵は「赤色」</b>でリアルタイムに見える！</p>
+      <p>・相手が先に打ち終わると、途中まで打っていても<b>モグラを回収（横取り）</b>される！</p>
+      <p>・お題のモグラを相手より先に倒して、大量ボーナスをもぎ取ろう！</p>
+    </div>
+    <label class="judge-toggle">
+      <input type="checkbox" id="judgeToggle">
+      ウェーブ間の「判定タスク」に参加する（任意）
+      <span class="note">短い文をポジティブ／ネガティブに分ける小さな判定です。判定した単語は次のウェーブで弱体化して出ます。</span>
+    </label>
+    <div class="start-btns">
+      <button id="aiBattleBtn" class="big-btn battle-btn">⚔️ AI対戦スタート（実験機能）</button>
+      <button id="startBtn" class="sub-btn">1人でスコアアタック</button>
+    </div>
+    <p class="best-line">ベストスコア：<span id="bestOnTitle">0</span></p>
+  </section>
+
+  <!-- ゲーム画面 -->
+  <section id="field" class="hidden">
+    <!-- 反対側のライバルプレイヤー（でかい掛矢を構えている） -->
+    <div id="rivalCharacter" class="hidden">
+      <div class="rival-marker" id="rivalTargetIndicator"></div>
+      <div class="rival-body">
+        <div class="kakeya" id="rivalKakeya">
+          <div class="kakeya-head"></div>
+          <div class="kakeya-handle"></div>
+        </div>
+        <div class="rival-head">
+          <div class="rival-hat"></div>
+          <div class="rival-face">
+            <div class="rival-eye l"></div><div class="rival-eye r"></div>
+            <div class="rival-mouth"></div>
+          </div>
+        </div>
+        <div class="rival-torso"></div>
+      </div>
+      <div class="rival-name-tag">RIVAL (掛矢)</div>
+    </div>
+
+    <div id="banner" class="hidden"></div>
+
+    <!-- 5つの穴 -->
+    <div class="hole" style="left:10%"></div>
+    <div class="hole" style="left:30%"></div>
+    <div class="hole" style="left:50%"></div>
+    <div class="hole" style="left:70%"></div>
+    <div class="hole" style="left:90%"></div>
+
+    <!-- モグラ 5スロット -->
+    <div class="moleSlot" id="moleSlot-0" style="left:10%">
+      <div class="moleInner" id="moleInner-0">
+        <div class="timebar"><div class="timebarFill" id="timebarFill-0"></div></div>
+        <div class="sign" id="sign-0">
+          <div class="weakTag hidden" id="weakTag-0">弱体化！</div>
+          <div class="signKana" id="signKana-0"></div>
+          <div class="signTrack">
+            <div class="track-row you"><span class="track-lbl">YOU</span><span class="track-val" id="trackYou-0"></span></div>
+            <div class="track-row rival hidden" id="trackRivalRow-0"><span class="track-lbl">RIVAL</span><span class="track-val" id="trackRival-0"></span></div>
+          </div>
+        </div>
+        <div class="moleBody" id="moleBody-0">
+          <div class="ear l"></div><div class="ear r"></div>
+          <div class="eye l"></div><div class="eye r"></div>
+          <div class="nose"></div>
+          <div class="tooth"></div>
+          <div class="beard hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="moleSlot" id="moleSlot-1" style="left:30%">
+      <div class="moleInner" id="moleInner-1">
+        <div class="timebar"><div class="timebarFill" id="timebarFill-1"></div></div>
+        <div class="sign" id="sign-1">
+          <div class="weakTag hidden" id="weakTag-1">弱体化！</div>
+          <div class="signKana" id="signKana-1"></div>
+          <div class="signTrack">
+            <div class="track-row you"><span class="track-lbl">YOU</span><span class="track-val" id="trackYou-1"></span></div>
+            <div class="track-row rival hidden" id="trackRivalRow-1"><span class="track-lbl">RIVAL</span><span class="track-val" id="trackRival-1"></span></div>
+          </div>
+        </div>
+        <div class="moleBody" id="moleBody-1">
+          <div class="ear l"></div><div class="ear r"></div>
+          <div class="eye l"></div><div class="eye r"></div>
+          <div class="nose"></div>
+          <div class="tooth"></div>
+          <div class="beard hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="moleSlot" id="moleSlot-2" style="left:50%">
+      <div class="moleInner" id="moleInner-2">
+        <div class="timebar"><div class="timebarFill" id="timebarFill-2"></div></div>
+        <div class="sign" id="sign-2">
+          <div class="weakTag hidden" id="weakTag-2">弱体化！</div>
+          <div class="signKana" id="signKana-2"></div>
+          <div class="signTrack">
+            <div class="track-row you"><span class="track-lbl">YOU</span><span class="track-val" id="trackYou-2"></span></div>
+            <div class="track-row rival hidden" id="trackRivalRow-2"><span class="track-lbl">RIVAL</span><span class="track-val" id="trackRival-2"></span></div>
+          </div>
+        </div>
+        <div class="moleBody" id="moleBody-2">
+          <div class="ear l"></div><div class="ear r"></div>
+          <div class="eye l"></div><div class="eye r"></div>
+          <div class="nose"></div>
+          <div class="tooth"></div>
+          <div class="beard hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="moleSlot" id="moleSlot-3" style="left:70%">
+      <div class="moleInner" id="moleInner-3">
+        <div class="timebar"><div class="timebarFill" id="timebarFill-3"></div></div>
+        <div class="sign" id="sign-3">
+          <div class="weakTag hidden" id="weakTag-3">弱体化！</div>
+          <div class="signKana" id="signKana-3"></div>
+          <div class="signTrack">
+            <div class="track-row you"><span class="track-lbl">YOU</span><span class="track-val" id="trackYou-3"></span></div>
+            <div class="track-row rival hidden" id="trackRivalRow-3"><span class="track-lbl">RIVAL</span><span class="track-val" id="trackRival-3"></span></div>
+          </div>
+        </div>
+        <div class="moleBody" id="moleBody-3">
+          <div class="ear l"></div><div class="ear r"></div>
+          <div class="eye l"></div><div class="eye r"></div>
+          <div class="nose"></div>
+          <div class="tooth"></div>
+          <div class="beard hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="moleSlot" id="moleSlot-4" style="left:90%">
+      <div class="moleInner" id="moleInner-4">
+        <div class="timebar"><div class="timebarFill" id="timebarFill-4"></div></div>
+        <div class="sign" id="sign-4">
+          <div class="weakTag hidden" id="weakTag-4">弱体化！</div>
+          <div class="signKana" id="signKana-4"></div>
+          <div class="signTrack">
+            <div class="track-row you"><span class="track-lbl">YOU</span><span class="track-val" id="trackYou-4"></span></div>
+            <div class="track-row rival hidden" id="trackRivalRow-4"><span class="track-lbl">RIVAL</span><span class="track-val" id="trackRival-4"></span></div>
+          </div>
+        </div>
+        <div class="moleBody" id="moleBody-4">
+          <div class="ear l"></div><div class="ear r"></div>
+          <div class="eye l"></div><div class="eye r"></div>
+          <div class="nose"></div>
+          <div class="tooth"></div>
+          <div class="beard hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="popups"></div>
+    <p id="playHint">半角英数入力 ／ YOU(緑) vs RIVAL(赤) のリアルタイム奪い合いバトル！</p>
+  </section>
+
+  <!-- 判定タスク（ウェーブ間） -->
+  <section id="judgeScreen" class="hidden">
+    <h2>判定タスク</h2>
+    <p class="judge-desc">この文章はどっち？ 判定した文は、次のウェーブで弱体化して出てくるよ（予習になる）。</p>
+    <div id="judgeText"></div>
+    <div class="judge-btns">
+      <button id="judgePos" class="judge-btn">ポジティブ <kbd>F</kbd></button>
+      <button id="judgeNeg" class="judge-btn">ネガティブ <kbd>J</kbd></button>
+    </div>
+    <div id="judgeFeedback"></div>
+    <button id="judgeSkip">スキップ（Esc）</button>
+  </section>
+
+  <!-- 結果画面 -->
+  <section id="resultScreen" class="hidden">
+    <h2>結果</h2>
+    <table id="resultTable"></table>
+    <div class="result-btns">
+      <button id="retryBtn" class="big-btn">もう1回（Enter）</button>
+      <button id="cardBtn">スコアカードを保存</button>
+      <button id="toTitleBtn">タイトルへ</button>
+    </div>
+  </section>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
