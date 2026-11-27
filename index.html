@@ -9,11 +9,27 @@
 <body>
 <div id="app">
   <header id="hud" class="hidden">
-    <div class="hud-item">⏱ <span id="timeLeft">60.0</span></div>
-    <div class="hud-item player-score">YOU(緑) <span id="score">0</span></div>
+    <div class="hud-item time-item">⏱ <span id="timeLeft">60.0</span></div>
+
+    <!-- ポイント制 / 1人プレイ用HUD -->
+    <div class="hud-item player-score" id="soloScoreBox">YOU(緑) <span id="score">0</span></div>
     <div class="hud-item rival-score hidden" id="rivalScoreBox">RIVAL(赤) <span id="rivalScore">0</span></div>
     <div class="hud-item" id="comboBox"><span id="combo">0</span> コンボ <span id="mult">×1.0</span></div>
-    <div class="hud-item">ウェーブ <span id="waveNum">1</span></div>
+
+    <!-- HPバトル用HUD -->
+    <div id="hpBattleHud" class="hidden">
+      <div class="hp-box you">
+        <div class="hp-header"><span class="hp-name">YOU</span><span class="hp-val" id="playerHpNum">100/100</span></div>
+        <div class="hp-bar-bg"><div class="hp-bar-fill you" id="playerHpFill" style="width:100%"></div></div>
+      </div>
+      <div class="hp-vs">VS</div>
+      <div class="hp-box rival">
+        <div class="hp-header"><span class="hp-name">RIVAL</span><span class="hp-val" id="rivalHpNum">100/100</span></div>
+        <div class="hp-bar-bg"><div class="hp-bar-fill rival" id="rivalHpFill" style="width:100%"></div></div>
+      </div>
+    </div>
+
+    <div class="hud-item wave-item" id="waveBox">ウェーブ <span id="waveNum">1</span></div>
     <button id="muteBtn" title="音のオン/オフ">🔊</button>
   </header>
   <div id="themeBar" class="hidden">お題：<b><span id="themeName"></span></b> の単語を高得点で狙え！</div>
@@ -24,11 +40,10 @@
     <p class="subtitle">モグラ作戦 v0 ― 対戦バトル仕様</p>
     <div class="howto">
       <p>モグラたちが5つの穴から次々に出てくるよ！</p>
-      <p>・<b>モグラは全5体！</b> タイピングで素早く叩いて倒そう。</p>
-      <p>・<b>対戦モード</b>では、反対側から<b>でかい掛矢を持ったライバル</b>が狙ってくる！</p>
-      <p>・<b>あなたの打鍵は「緑色」</b>、<b>相手の打鍵は「赤色」</b>でリアルタイムに見える！</p>
-      <p>・相手が先に打ち終わると、途中まで打っていても<b>モグラを回収（横取り）</b>される！</p>
-      <p>・お題のモグラを相手より先に倒して、大量ボーナスをもぎ取ろう！</p>
+      <p>・<b>【新登場】💥 HPバトル（AI対戦）</b>：相手のHPを0にしたらKO勝利！単語を打つと難易度に応じたダメージを与える！横取りなしの純粋タイピング殴り合い！</p>
+      <p>・<b>⚔️ ポイント対戦（掛矢奪い合い）</b>：でかい掛矢のライバルとモグラを奪い合い！先に打った方がモグラを総取り！</p>
+      <p>・<b>スコアアタック（1人）</b>：お題のモグラを優先して狙うハイスコアアタック！</p>
+      <p>・あなたの打鍵は「緑色」、ライバルの打鍵は「赤色」でリアルタイムに可視化！</p>
     </div>
     <label class="judge-toggle">
       <input type="checkbox" id="judgeToggle">
@@ -36,7 +51,8 @@
       <span class="note">短い文をポジティブ／ネガティブに分ける小さな判定です。判定した単語は次のウェーブで弱体化して出ます。</span>
     </label>
     <div class="start-btns">
-      <button id="aiBattleBtn" class="big-btn battle-btn">⚔️ AI対戦スタート（実験機能）</button>
+      <button id="hpBattleBtn" class="big-btn hp-btn">💥 HPバトル（AI対戦）</button>
+      <button id="aiBattleBtn" class="big-btn battle-btn">⚔️ ポイント対戦（掛矢奪い合い）</button>
       <button id="startBtn" class="sub-btn">1人でスコアアタック</button>
     </div>
     <p class="best-line">ベストスコア：<span id="bestOnTitle">0</span></p>

@@ -307,8 +307,9 @@ const sJudge  = () => tone(1046, 0.16, 'sine', 0.05);
 /* ---------------- DOM ---------------- */
 const $ = id => document.getElementById(id);
 const els = {};
-['hud','timeLeft','score','rivalScoreBox','rivalScore','combo','mult','comboBox','waveNum','muteBtn',
- 'themeBar','themeName','titleScreen','bestOnTitle','judgeToggle','startBtn','aiBattleBtn',
+['hud','timeLeft','score','soloScoreBox','rivalScoreBox','rivalScore','comboBox','waveBox','waveNum','muteBtn',
+ 'hpBattleHud','playerHpNum','playerHpFill','rivalHpNum','rivalHpFill',
+ 'themeBar','themeName','titleScreen','bestOnTitle','judgeToggle','startBtn','aiBattleBtn','hpBattleBtn',
  'field','banner','popups','rivalCharacter','rivalKakeya',
  'judgeScreen','judgeText','judgePos','judgeNeg','judgeSkip','judgeFeedback',
  'resultScreen','resultTable','retryBtn','cardBtn','toTitleBtn'].forEach(id => { els[id] = $(id); });
@@ -334,6 +335,7 @@ const slots = [0, 1, 2, 3, 4].map(i => ({
 
 /* ---------------- ゲーム状態 ---------------- */
 const GAME_TIME = 60;
+const MAX_HP = 100;
 let state = 'title';           // title | playing | judge | result
 let runId = 0;
 let gameTime = GAME_TIME;
@@ -341,7 +343,11 @@ let wave = 0;
 let theme = '';
 let queue = [];
 let activeSlotIdx = -1;        // あなたが入力中のスロット
-let isBattleMode = false;      // 対戦モードフラグ
+let gameMode = 'solo';         // 'solo' | 'pointBattle' | 'hpBattle'
+let isBattleMode = false;      // 対戦モード（pointBattle または hpBattle）
+let playerHp = MAX_HP;         // HPバトル用あなたHP
+let rivalHp = MAX_HP;          // HPバトル用ライバルHP
+let inSuddenDeath = false;     // サドンデス延長戦フラグ
 let aiTargetSlotIdx = -1;      // AIが入力中のスロット
 let aiNextKeyAt = 0;           // AIの次回打鍵時刻
 let aiTypingSpeed = 280;       // AIの打鍵速度(ms)
@@ -361,6 +367,8 @@ function freshStats() {
   return {
     score: 0,
     rivalScore: 0,
+    damageDealt: 0,
+    damageTaken: 0,
     combo: 0,
     maxCombo: 0,
     correctKeys: 0,
@@ -613,6 +621,29 @@ function addScore(pts, leftPct, label) {
 }
 function comboReset() { stats.combo = 0; }
 
+function calcMoleDamage(m) {
+  let dmg = 15;
+  if (m.lv === 1) dmg = 15;
+  else if (m.lv === 2) dmg = 25;
+  else if (m.lv >= 3) dmg = 35;
+  if (m.kind === 'target') dmg += 10;
+  if (m.weak) dmg += 10;
+  return dmg;
+}
+
+function updateHpBars() {
+  if (gameMode !== 'hpBattle') return;
+  const pRatio = Math.max(0, playerHp / MAX_HP);
+  const rRatio = Math.max(0, rivalHp / MAX_HP);
+  els.playerHpFill.style.width = (pRatio * 100) + '%';
+  els.rivalHpFill.style.width = (rRatio * 100) + '%';
+  els.playerHpNum.textContent = Math.round(playerHp) + '/' + MAX_HP;
+  els.rivalHpNum.textContent = Math.round(rivalHp) + '/' + MAX_HP;
+
+  els.playerHpFill.classList.toggle('danger', pRatio <= 0.25);
+  els.rivalHpFill.classList.toggle('danger', rRatio <= 0.25);
+}
+
 function onOkKey(sl, r) {
   if (r === 'token') sToken(); else sKey();
   sl.innerEl.classList.remove('squash');
@@ -639,7 +670,28 @@ function onDefeat(sl) {
     els.comboBox.classList.add('pulse');
   }
 
-  // もし相手もそのモグラを狙って途中まで打っていた場合 → 奪取ボーナス！
+  // --- 【HPバトルモード】 ---
+  if (gameMode === 'hpBattle') {
+    const dmg = inSuddenDeath ? 100 : calcMoleDamage(m);
+    rivalHp = Math.max(0, rivalHp - dmg);
+    stats.damageDealt += dmg;
+    stats.molesResolved++;
+    if (m.kind === 'target') stats.molesTargetOk++;
+    else stats.molesNormalOk++;
+
+    sDefeatTarget();
+    popup('💥 ' + dmg + ' DMG!', 'good', sl.holePct);
+    updateHpBars();
+    retreatSlot(sl, false);
+
+    if (rivalHp <= 0) {
+      endGame(inSuddenDeath ? 'sudden_win' : 'ko_win');
+      return;
+    }
+    return;
+  }
+
+  // --- 【ポイント対戦 / 1人プレイモード】 ---
   let stolenBonus = '';
   if (isBattleMode && aiTargetSlotIdx === sl.idx && m.rivalTyper.idx > 0) {
     stolenBonus = ' ★奪取成功!';
@@ -672,7 +724,30 @@ function onRivalDefeat(sl) {
   void els.rivalKakeya.offsetWidth;
   els.rivalKakeya.classList.add('slam');
 
-  // ライバルにスコア加算
+  // --- 【HPバトルモード】 ---
+  if (gameMode === 'hpBattle') {
+    const dmg = inSuddenDeath ? 100 : calcMoleDamage(m);
+    playerHp = Math.max(0, playerHp - dmg);
+    stats.damageTaken += dmg;
+    stats.rivalDefeats++;
+    stats.molesResolved++;
+
+    els.field.classList.remove('shake');
+    void els.field.offsetWidth;
+    els.field.classList.add('shake');
+
+    popup('💥 被弾 -' + dmg + '!', 'bad', sl.holePct);
+    updateHpBars();
+    retreatSlot(sl, true);
+
+    if (playerHp <= 0) {
+      endGame(inSuddenDeath ? 'sudden_lose' : 'ko_lose');
+      return;
+    }
+    return;
+  }
+
+  // --- 【ポイント対戦モード】 ---
   let pts = 0;
   if (m.kind === 'target') {
     pts = Math.round((70 + 25 * m.kana.length) * (m.weak ? 1.5 : 1.2));
@@ -688,7 +763,7 @@ function onRivalDefeat(sl) {
     popup('掛矢で横取りされた!', 'bad', sl.holePct);
     stats.stolenFromYou++;
     activeSlotIdx = -1;
-    comboReset(); // 横取りされると痛いコンボリセット
+    comboReset();
     sl.signEl.classList.remove('active');
   } else {
     popup('ライバル回収 +' + pts, 'bad', sl.holePct);
@@ -725,26 +800,39 @@ function updateAI(now) {
 
   // 2. ターゲットがいない場合、新たに出現中のモグラをロックオン
   if (aiTargetSlotIdx === -1) {
-    const available = slots.filter(sl => sl.state === 'up' && sl.mole);
+    let available = slots.filter(sl => sl.state === 'up' && sl.mole);
     if (available.length === 0) return;
 
-    // AIの優先順位：お題モグラ優先、またはプレイヤーが狙っているモグラに40%の確率で被せて横取りを仕掛ける！
-    available.sort((a, b) => {
-      const aIsPlayerTarget = (activeSlotIdx === a.idx);
-      const bIsPlayerTarget = (activeSlotIdx === b.idx);
-      if (Math.random() < 0.45 && (aIsPlayerTarget || bIsPlayerTarget)) {
-        return aIsPlayerTarget ? -1 : 1;
-      }
-      if (a.mole.kind === 'target' && b.mole.kind !== 'target') return -1;
-      if (b.mole.kind === 'target' && a.mole.kind !== 'target') return 1;
-      return a.mole.timeLeft - b.mole.timeLeft;
-    });
+    if (gameMode === 'hpBattle') {
+      // HPバトルでは横取りなし！プレイヤーが現在入力中のモグラを避けて独立して狙う
+      const nonPlayerSlots = available.filter(sl => sl.idx !== activeSlotIdx);
+      if (nonPlayerSlots.length > 0) available = nonPlayerSlots;
+
+      // 難易度・お題優先でターゲット選択
+      available.sort((a, b) => {
+        if (a.mole.kind === 'target' && b.mole.kind !== 'target') return -1;
+        if (b.mole.kind === 'target' && a.mole.kind !== 'target') return 1;
+        return a.mole.timeLeft - b.mole.timeLeft;
+      });
+    } else {
+      // ポイント対戦：プレイヤーのモグラに被せて横取りを仕掛ける
+      available.sort((a, b) => {
+        const aIsPlayerTarget = (activeSlotIdx === a.idx);
+        const bIsPlayerTarget = (activeSlotIdx === b.idx);
+        if (Math.random() < 0.45 && (aIsPlayerTarget || bIsPlayerTarget)) {
+          return aIsPlayerTarget ? -1 : 1;
+        }
+        if (a.mole.kind === 'target' && b.mole.kind !== 'target') return -1;
+        if (b.mole.kind === 'target' && a.mole.kind !== 'target') return 1;
+        return a.mole.timeLeft - b.mole.timeLeft;
+      });
+    }
 
     const chosen = available[0];
     aiTargetSlotIdx = chosen.idx;
     const baseSpeed = chosen.mole.kind === 'target' ? 240 : 330;
     aiTypingSpeed = baseSpeed + Math.random() * 80;
-    aiNextKeyAt = now + 250 + Math.random() * 200; // 初動反応ディレイ
+    aiNextKeyAt = now + 250 + Math.random() * 200;
 
     moveRivalToSlot(chosen.holePct);
     renderSlotSign(chosen);
@@ -761,11 +849,9 @@ function updateAI(now) {
     const tok = ry.tokens[ry.idx];
     if (!tok) return;
 
-    // 次に打つべき文字を取得
     const cand = tok.cands[0];
     const key = cand.charAt(ry.buf.length);
 
-    // 7%の確率で少し躊躇する人間らしさ
     if (Math.random() < 0.07) {
       aiNextKeyAt = now + 160;
       return;
@@ -820,21 +906,45 @@ function skipJudge() {
 }
 
 /* ---------------- 開始・終了 ---------------- */
-function startCommon(battleMode) {
+function startCommon(mode) {
   runId++;
-  isBattleMode = battleMode;
+  gameMode = mode;
+  isBattleMode = (mode === 'pointBattle' || mode === 'hpBattle');
   stats = freshStats();
   gameTime = GAME_TIME;
   wave = 0; theme = ''; queue = [];
   activeSlotIdx = -1;
   aiTargetSlotIdx = -1;
+  playerHp = MAX_HP;
+  rivalHp = MAX_HP;
+  inSuddenDeath = false;
   pendingWeak = null; judgeAsked = 0; judgeUsed = [];
   usedSentences = new Set();
   judgeOn = els.judgeToggle.checked;
   playStartStamp = Date.now();
 
-  els.rivalScoreBox.classList.toggle('hidden', !isBattleMode);
-  els.rivalCharacter.classList.toggle('hidden', !isBattleMode);
+  // HUDのモード切り替え
+  if (gameMode === 'hpBattle') {
+    els.hpBattleHud.classList.remove('hidden');
+    els.soloScoreBox.classList.add('hidden');
+    els.rivalScoreBox.classList.add('hidden');
+    els.comboBox.classList.add('hidden');
+    els.rivalCharacter.classList.remove('hidden');
+    updateHpBars();
+  } else if (gameMode === 'pointBattle') {
+    els.hpBattleHud.classList.add('hidden');
+    els.soloScoreBox.classList.remove('hidden');
+    els.rivalScoreBox.classList.remove('hidden');
+    els.comboBox.classList.remove('hidden');
+    els.rivalCharacter.classList.remove('hidden');
+  } else {
+    // solo
+    els.hpBattleHud.classList.add('hidden');
+    els.soloScoreBox.classList.remove('hidden');
+    els.rivalScoreBox.classList.add('hidden');
+    els.comboBox.classList.remove('hidden');
+    els.rivalCharacter.classList.add('hidden');
+  }
 
   els.titleScreen.classList.add('hidden');
   els.resultScreen.classList.add('hidden');
@@ -848,10 +958,12 @@ function startCommon(battleMode) {
   if (document.activeElement) document.activeElement.blur();
 }
 
-function startSoloGame() { startCommon(false); }
-function startBattleGame() { startCommon(true); }
+function startSoloGame() { startCommon('solo'); }
+function startPointBattleGame() { startCommon('pointBattle'); }
+function startHpBattleGame() { startCommon('hpBattle'); }
+function startBattleGame() { startCommon('pointBattle'); }
 
-function endGame() {
+function endGame(reason) {
   state = 'result';
   activeSlotIdx = -1;
   aiTargetSlotIdx = -1;
@@ -865,14 +977,41 @@ function endGame() {
   els.field.classList.add('hidden');
   els.judgeScreen.classList.add('hidden');
 
-  const best = Math.max(stats.score, parseInt(load('mogura_best') || '0', 10) || 0);
-  store('mogura_best', String(best));
-  els.bestOnTitle.textContent = best;
   const acc = stats.totalKeys ? Math.round(stats.correctKeys / stats.totalKeys * 1000) / 10 : 100;
   const elapsed = Math.round((Date.now() - playStartStamp) / 1000);
 
   let winLoseBanner = '';
-  if (isBattleMode) {
+  let rows = [];
+
+  if (gameMode === 'hpBattle') {
+    if (reason === 'ko_win') {
+      winLoseBanner = '<div style="font-size:26px;color:#2e9e4f;margin-bottom:12px;font-weight:bold;">💥 KO WIN! 相手のHPを削りきって勝利！</div>';
+    } else if (reason === 'sudden_win') {
+      winLoseBanner = '<div style="font-size:26px;color:#2e9e4f;margin-bottom:12px;font-weight:bold;">⚡ サドンデス勝利！延長戦を制した！</div>';
+    } else if (reason === 'time_win') {
+      winLoseBanner = '<div style="font-size:26px;color:#2e9e4f;margin-bottom:12px;font-weight:bold;">🏆 判定勝利！残りHPで上回った！</div>';
+    } else if (reason === 'ko_lose') {
+      winLoseBanner = '<div style="font-size:26px;color:#d32f2f;margin-bottom:12px;font-weight:bold;">💀 KO LOSE... HPが0になり敗北</div>';
+    } else if (reason === 'sudden_lose') {
+      winLoseBanner = '<div style="font-size:26px;color:#d32f2f;margin-bottom:12px;font-weight:bold;">💀 サドンデス敗北... 相手に先取された</div>';
+    } else if (reason === 'time_lose') {
+      winLoseBanner = '<div style="font-size:26px;color:#d32f2f;margin-bottom:12px;font-weight:bold;">💀 判定敗北... 残りHPで及ばず</div>';
+    } else {
+      winLoseBanner = '<div style="font-size:26px;color:#ff9800;margin-bottom:12px;font-weight:bold;">🤝 DRAW! 引き分け</div>';
+    }
+
+    rows = [
+      ['あなたの残りHP', Math.round(playerHp) + ' / ' + MAX_HP],
+      ['ライバルの残りHP', Math.round(rivalHp) + ' / ' + MAX_HP],
+      ['与えた総ダメージ', stats.damageDealt + ' DMG'],
+      ['受けた総ダメージ', stats.damageTaken + ' DMG'],
+      ['あなたの撃破数', (stats.molesTargetOk + stats.molesNormalOk) + ' 体（お題 ' + stats.molesTargetOk + '体）'],
+      ['ライバルの撃破数', stats.rivalDefeats + ' 体'],
+      ['正確率', acc + ' %'],
+      ['総打鍵数', stats.totalKeys + ' 回'],
+      ['試合時間', elapsed + ' 秒']
+    ];
+  } else if (gameMode === 'pointBattle') {
     if (stats.score > stats.rivalScore) {
       winLoseBanner = '<div style="font-size:26px;color:#2e9e4f;margin-bottom:12px;font-weight:bold;">🏆 YOU WIN! ライバルに勝利！</div>';
     } else if (stats.score < stats.rivalScore) {
@@ -880,25 +1019,36 @@ function endGame() {
     } else {
       winLoseBanner = '<div style="font-size:26px;color:#ff9800;margin-bottom:12px;font-weight:bold;">🤝 DRAW! 引き分け</div>';
     }
-  }
-
-  const rows = [
-    ['あなたのスコア', stats.score + ' 点（ベスト ' + best + '）']
-  ];
-  if (isBattleMode) {
-    rows.push(['ライバルのスコア', stats.rivalScore + ' 点']);
-    rows.push(['あなたの撃破数', (stats.molesTargetOk + stats.molesNormalOk) + ' 体（お題 ' + stats.molesTargetOk + '体）']);
-    rows.push(['ライバルの撃破数', stats.rivalDefeats + ' 体']);
-    rows.push(['先取・奪取した数', stats.stolenFromRival + ' 回']);
-    rows.push(['掛矢で横取りされた数', stats.stolenFromYou + ' 回']);
+    const best = Math.max(stats.score, parseInt(load('mogura_best') || '0', 10) || 0);
+    store('mogura_best', String(best));
+    els.bestOnTitle.textContent = best;
+    rows = [
+      ['あなたのスコア', stats.score + ' 点（ベスト ' + best + '）'],
+      ['ライバルのスコア', stats.rivalScore + ' 点'],
+      ['あなたの撃破数', (stats.molesTargetOk + stats.molesNormalOk) + ' 体（お題 ' + stats.molesTargetOk + '体）'],
+      ['ライバルの撃破数', stats.rivalDefeats + ' 体'],
+      ['先取・奪取した数', stats.stolenFromRival + ' 回'],
+      ['掛矢で横取りされた数', stats.stolenFromYou + ' 回'],
+      ['正確率', acc + ' %'],
+      ['最大コンボ', stats.maxCombo + '（倍率 最大 ×' + Math.min(3.0, 1 + stats.maxCombo * 0.1).toFixed(1) + '）'],
+      ['打鍵数', stats.totalKeys + ' 回'],
+      ['所要時間', elapsed + ' 秒']
+    ];
   } else {
-    rows.push(['お題撃破数', stats.molesTargetOk + ' 体（★ボーナス獲得）']);
-    rows.push(['通常撃破数', stats.molesNormalOk + ' 体']);
+    // solo
+    const best = Math.max(stats.score, parseInt(load('mogura_best') || '0', 10) || 0);
+    store('mogura_best', String(best));
+    els.bestOnTitle.textContent = best;
+    rows = [
+      ['あなたのスコア', stats.score + ' 点（ベスト ' + best + '）'],
+      ['お題撃破数', stats.molesTargetOk + ' 体（★ボーナス獲得）'],
+      ['通常撃破数', stats.molesNormalOk + ' 体'],
+      ['正確率', acc + ' %'],
+      ['最大コンボ', stats.maxCombo + '（倍率 最大 ×' + Math.min(3.0, 1 + stats.maxCombo * 0.1).toFixed(1) + '）'],
+      ['打鍵数', stats.totalKeys + ' 回'],
+      ['所要時間', elapsed + ' 秒']
+    ];
   }
-  rows.push(['正確率', acc + ' %']);
-  rows.push(['最大コンボ', stats.maxCombo + '（倍率 最大 ×' + Math.min(3.0, 1 + stats.maxCombo * 0.1).toFixed(1) + '）']);
-  rows.push(['打鍵数', stats.totalKeys + ' 回']);
-  rows.push(['所要時間', elapsed + ' 秒']);
 
   if (judgeOn) rows.push(['判定タスク', stats.judgeAnswered + ' 問回答（正解 ' + stats.judgeCorrect + '）']);
 
@@ -914,6 +1064,7 @@ function toTitle() {
   els.judgeScreen.classList.add('hidden');
   els.resultScreen.classList.add('hidden');
   els.hud.classList.add('hidden');
+  els.hpBattleHud.classList.add('hidden');
   els.themeBar.classList.add('hidden');
   els.titleScreen.classList.remove('hidden');
 }
@@ -929,14 +1080,24 @@ function saveScoreCard() {
   x.fillStyle = '#2b2118';
   x.font = 'bold 30px sans-serif';
   x.fillText('見極めモグラタイピング', 36, 58);
-  x.font = 'bold 64px sans-serif';
-  x.fillText(stats.score + ' 点', 36, 140);
+  x.font = 'bold 52px sans-serif';
+
   const acc = stats.totalKeys ? Math.round(stats.correctKeys / stats.totalKeys * 1000) / 10 : 100;
-  x.font = '22px sans-serif';
-  x.fillText('正確率 ' + acc + '%　最大コンボ ' + stats.maxCombo, 36, 196);
-  if (isBattleMode) {
+  if (gameMode === 'hpBattle') {
+    x.fillText('HPバトル ' + (playerHp > rivalHp ? '🏆 勝利' : '💀 敗北'), 36, 135);
+    x.font = '22px sans-serif';
+    x.fillText('YOU: ' + Math.round(playerHp) + ' HP vs RIVAL: ' + Math.round(rivalHp) + ' HP', 36, 190);
+    x.fillText('与ダメ ' + stats.damageDealt + ' DMG　被ダメ ' + stats.damageTaken + ' DMG', 36, 230);
+    x.fillText('正確率 ' + acc + '%　撃破数 ' + (stats.molesTargetOk + stats.molesNormalOk) + '体', 36, 270);
+  } else if (gameMode === 'pointBattle') {
+    x.fillText(stats.score + ' 点', 36, 140);
+    x.font = '22px sans-serif';
+    x.fillText('正確率 ' + acc + '%　最大コンボ ' + stats.maxCombo, 36, 196);
     x.fillText('YOU: ' + stats.score + '点 vs RIVAL: ' + stats.rivalScore + '点', 36, 234);
   } else {
+    x.fillText(stats.score + ' 点', 36, 140);
+    x.font = '22px sans-serif';
+    x.fillText('正確率 ' + acc + '%　最大コンボ ' + stats.maxCombo, 36, 196);
     x.fillText('お題撃破 ' + stats.molesTargetOk + '体　通常撃破 ' + stats.molesNormalOk + '体', 36, 234);
   }
   x.font = '16px sans-serif';
@@ -1022,7 +1183,30 @@ function loop(now) {
   if (now < hitstopUntil) { updateHUD(); return; }
 
   gameTime -= dt;
-  if (gameTime <= 0) { gameTime = 0; updateHUD(); endGame(); return; }
+  if (gameTime <= 0) {
+    gameTime = 0;
+    updateHUD();
+    if (gameMode === 'hpBattle') {
+      if (playerHp > rivalHp) {
+        endGame('time_win');
+      } else if (playerHp < rivalHp) {
+        endGame('time_lose');
+      } else {
+        // 同点の場合は1単語の延長戦（サドンデス）
+        if (!inSuddenDeath) {
+          inSuddenDeath = true;
+          gameTime = 999;
+          banner('🔥 サドンデス延長戦！先に1体倒した方の勝ち！', 2400);
+          return;
+        } else {
+          endGame('draw');
+        }
+      }
+    } else {
+      endGame();
+    }
+    return;
+  }
 
   // AI対戦の更新
   if (isBattleMode) {
@@ -1169,12 +1353,14 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (state === 'title') {
-    if (e.key === 'Enter') startBattleGame();
+    if (e.key === 'Enter') startHpBattleGame();
     return;
   }
   if (state === 'result') {
     if (e.key === 'Enter') {
-      if (isBattleMode) startBattleGame(); else startSoloGame();
+      if (gameMode === 'hpBattle') startHpBattleGame();
+      else if (gameMode === 'pointBattle') startPointBattleGame();
+      else startSoloGame();
     }
     return;
   }
@@ -1213,9 +1399,12 @@ function toggleMute() {
 els.muteBtn.textContent = muted ? '🔇' : '🔊';
 els.muteBtn.addEventListener('click', () => { toggleMute(); els.muteBtn.blur(); });
 els.startBtn.addEventListener('click', startSoloGame);
-els.aiBattleBtn.addEventListener('click', startBattleGame);
+els.aiBattleBtn.addEventListener('click', startPointBattleGame);
+els.hpBattleBtn.addEventListener('click', startHpBattleGame);
 els.retryBtn.addEventListener('click', () => {
-  if (isBattleMode) startBattleGame(); else startSoloGame();
+  if (gameMode === 'hpBattle') startHpBattleGame();
+  else if (gameMode === 'pointBattle') startPointBattleGame();
+  else startSoloGame();
 });
 els.toTitleBtn.addEventListener('click', toTitle);
 els.cardBtn.addEventListener('click', saveScoreCard);

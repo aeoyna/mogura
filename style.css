@@ -30,19 +30,54 @@ button:hover { background: #ffe9c4; }
   box-shadow: 0 4px 10px rgba(229, 57, 53, 0.4);
 }
 .battle-btn:hover { background: linear-gradient(135deg, #ff3333, #d32f2f); }
-.start-btns { display: flex; gap: 14px; justify-content: center; margin: 16px 0; }
+.hp-btn {
+  background: linear-gradient(135deg, #ff9800, #f57c00);
+  color: #fff; border-color: #b26a00;
+  box-shadow: 0 4px 10px rgba(245, 124, 0, 0.45);
+}
+.hp-btn:hover { background: linear-gradient(135deg, #ffa726, #ef6c00); }
+.start-btns { display: flex; gap: 12px; justify-content: center; margin: 16px 0; flex-wrap: wrap; }
 .sub-btn { font-size: 15px; padding: 10px 18px; }
 
 /* ---------- HUD ---------- */
 #hud {
-  display: flex; align-items: center; gap: 14px;
+  display: flex; align-items: center; gap: 12px;
   background: #2b2118; color: #fff; border-radius: 12px;
-  padding: 8px 16px; font-size: 16px; font-weight: bold;
+  padding: 8px 16px; font-size: 15px; font-weight: bold;
 }
 #hud .hud-item span { color: #ffd76a; }
 #hud .player-score span { color: #5cd87a; font-size: 1.15em; }
 #hud .rival-score { background: rgba(229, 57, 53, 0.25); padding: 2px 8px; border-radius: 6px; border: 1px solid #e53935; }
 #hud .rival-score span { color: #ff6b6b; font-size: 1.15em; }
+
+/* HPバトル用HUD */
+#hpBattleHud {
+  display: flex; align-items: center; gap: 10px; margin: 0 auto;
+}
+.hp-box {
+  display: flex; flex-direction: column; width: 145px;
+}
+.hp-header {
+  display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; margin-bottom: 2px;
+}
+.hp-box.you .hp-name { color: #5cd87a; }
+.hp-box.rival .hp-name { color: #ff6b6b; }
+.hp-header .hp-val { color: #fff; font-family: monospace; font-size: 12px; }
+.hp-bar-bg {
+  height: 12px; background: rgba(0,0,0,0.6); border-radius: 6px; overflow: hidden;
+  border: 1.5px solid rgba(255,255,255,0.25); box-shadow: inset 0 1px 3px rgba(0,0,0,0.5);
+}
+.hp-bar-fill {
+  height: 100%; transition: width 0.25s cubic-bezier(.2,.8,.4,1);
+}
+.hp-bar-fill.you { background: linear-gradient(to right, #1b8a3e, #4caf50); }
+.hp-bar-fill.rival { background: linear-gradient(to right, #b71c1c, #f44336); }
+.hp-bar-fill.danger { background: linear-gradient(to right, #b71c1c, #ff1744) !important; animation: hpPulse 0.5s infinite alternate; }
+@keyframes hpPulse { from { opacity: 0.7; } to { opacity: 1; } }
+.hp-vs {
+  font-size: 13px; font-weight: 900; font-style: italic; color: #ffeb3b;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+}
 #comboBox.pulse { animation: pulse .25s ease; }
 @keyframes pulse { 40% { transform: scale(1.18); } }
 #muteBtn { margin-left: auto; border: none; background: transparent; font-size: 20px; padding: 2px 6px; }
